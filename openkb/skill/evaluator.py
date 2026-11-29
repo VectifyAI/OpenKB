@@ -442,14 +442,14 @@ async def run_eval(
 
     # Walk inputs in original order so `result.*` lists are deterministic
     # even though the gather() above completed out of order.
-    for prompt, graded in zip(eval_set, trigger_results):
+    for prompt, graded in zip(eval_set, trigger_results, strict=True):
         if isinstance(graded, BaseException):
             result.trigger_errors.append(CoverageMiss(prompt=prompt, reason=str(graded)))
             continue
         if graded != prompt.expected:
             result.misses.append(EvalMiss(prompt=prompt, graded=graded))
 
-    for prompt, outcome in zip(coverage_prompts, coverage_results):
+    for prompt, outcome in zip(coverage_prompts, coverage_results, strict=True):
         if isinstance(outcome, BaseException):
             result.coverage_errors.append(CoverageMiss(prompt=prompt, reason=str(outcome)))
             continue

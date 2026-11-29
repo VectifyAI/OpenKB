@@ -19,6 +19,7 @@ Design notes:
 
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import threading
@@ -33,6 +34,8 @@ from watchdog.observers import Observer
 from openkb.cli import SUPPORTED_EXTENSIONS, _add_for_api
 from openkb.config import LlmCredentialBundle, resolve_credential_bundle
 from openkb.watcher import start_watch
+
+logger = logging.getLogger(__name__)
 
 # How many recent events to retain per KB for status() and SSE replay.
 _MAX_EVENTS = int(os.environ.get("OPENKB_WATCH_MAX_EVENTS", "200"))
@@ -264,7 +267,7 @@ class WatchRegistry:
                 state.observer.stop()
                 state.observer.join(timeout=5.0)
         except Exception:
-            pass
+            logger.warning("Observer did not stop cleanly; continuing shutdown", exc_info=True)
         state.queue.put(None)
         if state.worker_thread is not None:
             state.worker_thread.join(timeout=5.0)
