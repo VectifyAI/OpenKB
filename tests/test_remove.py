@@ -26,6 +26,13 @@ from openkb.agent.compiler import (
 from openkb.cli import _resolve_doc_identifier, cli
 from openkb.state import HashRegistry
 
+
+def _close_coro(coro):
+    """Stand-in for asyncio.run in tests: close the compile coroutine so it is not
+    left un-awaited (which emitted a RuntimeWarning)."""
+    coro.close()
+
+
 # ---------------------------------------------------------------------------
 # _remove_source_from_frontmatter
 # ---------------------------------------------------------------------------
@@ -774,7 +781,7 @@ def test_add_persists_doc_name_for_later_remove(tmp_path):
     with (
         patch("openkb.cli._find_kb_dir", return_value=tmp_path),
         patch("openkb.cli.convert_document", return_value=mock_result),
-        patch("openkb.cli.asyncio.run"),
+        patch("openkb.cli.asyncio.run", side_effect=_close_coro),
     ):
         add_res = runner.invoke(cli, ["add", str(doc)])
     assert add_res.exit_code == 0, add_res.output
@@ -1023,7 +1030,7 @@ def test_add_long_pdf_persists_doc_id_to_registry(tmp_path):
         patch("openkb.cli._find_kb_dir", return_value=tmp_path),
         patch("openkb.cli.convert_document", return_value=convert_mock),
         patch("openkb.indexer.index_long_document", return_value=index_mock),
-        patch("openkb.cli.asyncio.run"),
+        patch("openkb.cli.asyncio.run", side_effect=_close_coro),
     ):
         result = runner.invoke(cli, ["add", str(pdf)])
 
