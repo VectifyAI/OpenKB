@@ -47,6 +47,20 @@ class _FakeIndexConfigWithoutConcurrency:
         self.__dict__.update(kwargs)
 
 
+class _FakeIndexConfigWithLlmParams:
+    """Stand-in for a PageIndex ``IndexConfig`` that declares ``llm_params``."""
+
+    model_fields = {
+        "if_add_node_text": None,
+        "if_add_node_summary": None,
+        "if_add_doc_description": None,
+        "llm_params": None,
+    }
+
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
 class TestBuildIndexConfig:
     def test_sets_base_flags(self):
         cfg = _build_index_config({})
@@ -76,11 +90,22 @@ class TestBuildIndexConfig:
         cfg = _build_index_config({"concurrency": 0})
         assert getattr(cfg, "max_concurrency", None) is None
 
+    def test_unset_timeout_is_left_to_pageindex_default(self, monkeypatch):
+        monkeypatch.setattr("openkb.indexer.IndexConfig", _FakeIndexConfigWithLlmParams)
+        cfg = _build_index_config({})
+        assert not hasattr(cfg, "llm_params")
+
     def test_warns_when_configured_but_unsupported(self, monkeypatch, caplog):
         monkeypatch.setattr("openkb.indexer.IndexConfig", _FakeIndexConfigWithoutConcurrency)
         with caplog.at_level(logging.WARNING, logger="openkb.indexer"):
             _build_index_config({"concurrency": 8})
         assert "concurrency" in caplog.text
+
+    def test_warns_when_timeout_is_unsupported(self, monkeypatch, caplog):
+        monkeypatch.setattr("openkb.indexer.IndexConfig", _FakeIndexConfigWithoutConcurrency)
+        with caplog.at_level(logging.WARNING, logger="openkb.indexer"):
+            _build_index_config({"litellm": {"timeout": 3600}})
+        assert "LLM timeout" in caplog.text
 
     def test_no_warning_when_unset(self, monkeypatch, caplog):
         monkeypatch.setattr("openkb.indexer.IndexConfig", _FakeIndexConfigWithoutConcurrency)
@@ -312,6 +337,29 @@ class TestIndexLongDocument:
 
         _, kwargs = mock_cls.call_args
         assert kwargs["index_config"].max_concurrency == 7
+
+    def test_timeout_flows_from_kb_config(self, kb_dir, sample_tree, tmp_path):
+        (kb_dir / ".openkb" / "config.yaml").write_text(
+            "model: gpt-4o-mini\nlitellm:\n  timeout: 3600\n", encoding="utf-8"
+        )
+
+        doc_id = "timeout-789"
+        fake_col = self._make_fake_collection(doc_id, sample_tree)
+        fake_client = MagicMock()
+        fake_client.collection.return_value = fake_col
+
+        pdf_path = tmp_path / "report.pdf"
+        pdf_path.write_bytes(b"%PDF-1.4 fake")
+
+        with (
+            patch("openkb.indexer.IndexConfig", _FakeIndexConfigWithLlmParams),
+            patch("openkb.indexer.PageIndexClient", return_value=fake_client) as mock_cls,
+            patch("openkb.images.convert_pdf_to_pages", return_value=self._fake_pages()),
+        ):
+            index_long_document(pdf_path, kb_dir)
+
+        _, kwargs = mock_cls.call_args
+        assert kwargs["index_config"].llm_params["timeout"] == 3600.0
 
     def test_cloud_page_content_is_normalized(self, kb_dir, sample_tree, tmp_path, monkeypatch):
         doc_id = "cloud-123"

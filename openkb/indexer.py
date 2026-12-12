@@ -11,7 +11,11 @@ from typing import Any
 
 from pageindex import IndexConfig, PageIndexClient
 
-from openkb.config import resolve_concurrency, resolve_effective_config
+from openkb.config import (
+    resolve_concurrency,
+    resolve_effective_config,
+    resolve_per_request_overrides,
+)
 from openkb.tree_renderer import render_summary_md
 
 logger = logging.getLogger(__name__)
@@ -156,12 +160,10 @@ def _write_long_doc_artifacts(
 def _build_index_config(config: dict[str, Any]) -> IndexConfig:
     """Build the PageIndex ``IndexConfig`` for local indexing.
 
-    Forwards the KB's ``concurrency`` setting to PageIndex, which caps how many
-    indexing LLM calls run at once (guarding against "too many open files" fd
-    exhaustion on large documents). The value is only passed when set *and* the
-    installed PageIndex's ``IndexConfig`` declares the field, so OpenKB keeps
-    working against a pinned PageIndex that predates it (``IndexConfig``
-    forbids unknown kwargs).
+    Forwards the KB's concurrency and timeout settings when the installed
+    PageIndex ``IndexConfig`` declares their fields. This keeps OpenKB working
+    against pinned PageIndex versions that predate either field because
+    ``IndexConfig`` forbids unknown kwargs.
     """
     kwargs: dict[str, Any] = {
         "if_add_node_text": True,
@@ -176,6 +178,15 @@ def _build_index_config(config: dict[str, Any]) -> IndexConfig:
             logger.warning(
                 "config: 'concurrency' is set but the installed PageIndex "
                 "version does not support it yet — ignoring it."
+            )
+    _, timeout, _ = resolve_per_request_overrides(config)
+    if timeout is not None:
+        if "llm_params" in IndexConfig.model_fields:
+            kwargs["llm_params"] = {"timeout": timeout}
+        else:
+            logger.warning(
+                "config: an LLM timeout is set but the installed PageIndex "
+                "version does not support it yet; ignoring it."
             )
     return IndexConfig(**kwargs)
 
