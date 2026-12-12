@@ -2087,6 +2087,54 @@ class TestCompileConceptsPlan:
 
 class TestBriefIntegration:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("description", "expected"),
+        [
+            ("  A paper about transformers  ", "A paper about transformers"),
+            ("x" * 120, "x" * 120),
+            (None, None),
+            ("   ", None),
+            ("no change from previous output", None),
+            ("No changes from previous output.", None),
+        ],
+    )
+    async def test_short_doc_description_validation(self, tmp_path, description, expected):
+        wiki = tmp_path / "wiki"
+        (wiki / "sources").mkdir(parents=True)
+        (wiki / "summaries").mkdir(parents=True)
+        (wiki / "concepts").mkdir(parents=True)
+        (wiki / "index.md").write_text(
+            "# Index\n\n## Documents\n\n## Concepts\n\n## Explorations\n",
+            encoding="utf-8",
+        )
+        source_path = wiki / "sources" / "test-doc.md"
+        source_path.write_text("# Test Doc\n\nContent.", encoding="utf-8")
+        (tmp_path / ".openkb").mkdir()
+
+        summary_resp = json.dumps(
+            {
+                "description": description,
+                "content": "# Summary\n\nThis paper discusses transformers.",
+            }
+        )
+        plan_resp = json.dumps({"create": [], "update": [], "related": []})
+
+        with patch("openkb.agent.compiler.litellm") as mock_litellm:
+            mock_litellm.completion = MagicMock(
+                side_effect=_mock_completion([summary_resp, plan_resp])
+            )
+            await compile_short_doc("test-doc", source_path, tmp_path, "gpt-4o-mini")
+
+        summary_text = (wiki / "summaries" / "test-doc.md").read_text()
+        index_text = (wiki / "index.md").read_text()
+        if expected is None:
+            assert "description:" not in summary_text
+            assert "[[summaries/test-doc]] (short) \u2014" not in index_text
+        else:
+            assert f'description: "{expected}"' in summary_text
+            assert f"[[summaries/test-doc]] (short) \u2014 {expected}" in index_text
+
+    @pytest.mark.asyncio
     async def test_short_doc_briefs_in_index_and_frontmatter(self, tmp_path):
         wiki = tmp_path / "wiki"
         (wiki / "sources").mkdir(parents=True)
