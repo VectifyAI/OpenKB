@@ -30,6 +30,7 @@ from pathlib import Path
 import litellm
 
 from openkb import frontmatter
+from openkb.agent.description import validate_document_description
 from openkb.config import (
     DEFAULT_ENTITY_TYPES,
     get_extra_headers,
@@ -2259,7 +2260,7 @@ async def compile_short_doc(
     )
     try:
         summary_parsed = _parse_json(summary_raw)
-        doc_brief = summary_parsed.get("description", "")
+        doc_brief = validate_document_description(summary_parsed.get("description"))
         summary = summary_parsed.get("content", summary_raw)
     except (json.JSONDecodeError, ValueError):
         doc_brief = ""
