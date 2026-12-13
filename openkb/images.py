@@ -23,6 +23,23 @@ _RELATIVE_RE = re.compile(r"!\[([^\]]*)\]\((?!https?://|data:)([^)]+)\)")
 _MIN_IMAGE_DIM = 32
 
 
+_PDF_LIGATURES = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+        "\ufb05": "st",
+        "\ufb06": "st",
+    }
+)
+
+
+def _normalize_pdf_ligatures(text: str) -> str:
+    return text.translate(_PDF_LIGATURES)
+
+
 def md_image_ref(alt: str, doc_name: str, filename: str) -> str:
     """Markdown image reference as written into ``wiki/sources/<doc>.md``.
 
@@ -112,7 +129,9 @@ def convert_pdf_to_pages(pdf_path: Path, doc_name: str, images_dir: Path) -> lis
                 if block["type"] == 0:  # text block
                     lines = []
                     for line in block["lines"]:
-                        spans_text = "".join(span["text"] for span in line["spans"])
+                        spans_text = _normalize_pdf_ligatures(
+                            "".join(span["text"] for span in line["spans"])
+                        )
                         lines.append(spans_text)
                     parts.append("\n".join(lines))
 
@@ -172,7 +191,9 @@ def convert_pdf_with_images(pdf_path: Path, doc_name: str, images_dir: Path) -> 
                 if block["type"] == 0:  # text block
                     lines = []
                     for line in block["lines"]:
-                        spans_text = "".join(span["text"] for span in line["spans"])
+                        spans_text = _normalize_pdf_ligatures(
+                            "".join(span["text"] for span in line["spans"])
+                        )
                         lines.append(spans_text)
                     parts.append("\n".join(lines))
 

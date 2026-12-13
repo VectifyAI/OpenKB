@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import base64
 
-from openkb.images import copy_relative_images, extract_base64_images
+import pymupdf
+
+from openkb.images import (
+    convert_pdf_to_pages,
+    convert_pdf_with_images,
+    copy_relative_images,
+    extract_base64_images,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -17,6 +24,28 @@ def _make_b64(data: bytes) -> str:
 
 FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8  # minimal fake PNG bytes
 FAKE_JPG = b"\xff\xd8\xff" + b"\x00" * 8  # minimal fake JPEG bytes
+
+
+# ---------------------------------------------------------------------------
+# PDF text extraction
+# ---------------------------------------------------------------------------
+
+
+def test_pdf_ligatures_are_normalized_in_all_text_paths(tmp_path):
+    pdf_path = tmp_path / "input.pdf"
+    font = pymupdf.Font(fontname="helv")
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_font(fontname="testfont", fontbuffer=font.buffer)
+        page.insert_text((72, 72), "ofﬁce ﬂow ²", fontname="testfont")
+        doc.save(pdf_path)
+
+    markdown = convert_pdf_with_images(pdf_path, "doc", tmp_path / "images")
+    pages = convert_pdf_to_pages(pdf_path, "doc", tmp_path / "images")
+
+    expected = "office flow ²"
+    assert expected in markdown
+    assert pages[0]["content"] == expected
 
 
 # ---------------------------------------------------------------------------
