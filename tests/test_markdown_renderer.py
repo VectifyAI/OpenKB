@@ -36,3 +36,8 @@ def test_render_keeps_html_block_between_paragraphs():
 
     assert isinstance(rendered, Group)
     assert _group_text(rendered) == ["before", "", "<div>hello</div>", "", "after"]
+
+
+def test_ordered_list_preserves_zero_start():
+    assert _group_text(render("0. Setup\n1. Run")) == ["0. Setup\n1. Run"]
+    assert _group_text(render("3. Setup\n4. Run")) == ["3. Setup\n4. Run"]

@@ -168,7 +168,7 @@ def _render_list(node: Any, ordered: bool, depth: int) -> Text:
     start = 1
     if ordered:
         try:
-            start = int(node.attrGet("start") or 1)
+            start = int(node.attrGet("start"))
         except (TypeError, ValueError):
             start = 1
 
